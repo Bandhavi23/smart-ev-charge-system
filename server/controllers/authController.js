@@ -5,14 +5,16 @@ const jwt = require("jsonwebtoken");
 // REGISTER
 exports.register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, role, managedStationId } = req.body;
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const user = new User({
       name,
       email,
-      password: hashedPassword
+      password: hashedPassword,
+      role: role || "user",
+      managedStationId: role === "station_master" ? managedStationId : null
     });
 
     await user.save();
@@ -41,12 +43,20 @@ exports.login = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user._id },
+      { 
+        id: user._id,
+        role: user.role,
+        managedStationId: user.managedStationId
+      },
       "secretkey",
       { expiresIn: "1d" }
     );
 
-    res.json({ token });
+    res.json({ 
+      token, 
+      role: user.role, 
+      managedStationId: user.managedStationId 
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

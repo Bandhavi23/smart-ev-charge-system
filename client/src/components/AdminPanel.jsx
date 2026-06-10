@@ -3,15 +3,19 @@ import axios from "axios";
 
 const ANALYTICS_URL = "http://localhost:5000/api/bookings/analytics";
 const BOOKINGS_URL = "http://localhost:5000/api/bookings";
+const STATIONS_URL = "http://localhost:5000/api/stations";
 
 export default function AdminPanel({ user }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pendingBookings, setPendingBookings] = useState([]);
-  const [scanResult, setScanResult] = useState(null); // { slotNumber, stationName, booking }
-  const [scanning, setScanning] = useState(null); // bookingId being scanned
-  const [manualId, setManualId] = useState("");
+  
+  // Station Management State
+  const [stations, setStations] = useState([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newStation, setNewStation] = useState({ name: "", lat: "", lng: "", chargers: 5 });
+  const [stationMsg, setStationMsg] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
 
   const fetchAnalytics = async () => {
     try {
@@ -26,40 +30,56 @@ export default function AdminPanel({ user }) {
     }
   };
 
-  const fetchPendingBookings = async () => {
+  const fetchStations = async () => {
     try {
-      const res = await axios.get(BOOKINGS_URL, {
-        headers: { Authorization: `Bearer ${user.token}` }
-      });
-      setPendingBookings(res.data.filter(b => b.status === "pending"));
+      const res = await axios.get(STATIONS_URL);
+      setStations(res.data);
     } catch (err) {
-      console.error("Failed to fetch pending bookings", err);
+      console.error("Failed to fetch stations", err);
     }
   };
 
-  const handleQRScan = async (bookingId) => {
-    setScanning(bookingId);
-    setScanResult(null);
+  const handleAddStation = async (e) => {
+    e.preventDefault();
+    setStationMsg("");
     try {
-      const res = await axios.put(`${BOOKINGS_URL}/${bookingId}/qr-scan`, {}, {
-        headers: { Authorization: `Bearer ${user.token}` }
+      await axios.post(`${STATIONS_URL}/add`, {
+        name: newStation.name,
+        lat: parseFloat(newStation.lat),
+        lng: parseFloat(newStation.lng),
+        chargers: parseInt(newStation.chargers)
       });
-      setScanResult(res.data);
-      fetchPendingBookings();
+      setNewStation({ name: "", lat: "", lng: "", chargers: 5 });
+      setShowAddForm(false);
+      setStationMsg("✅ Station added successfully!");
+      fetchStations();
       fetchAnalytics();
     } catch (err) {
-      alert(err.response?.data?.error || "QR scan failed.");
+      setStationMsg("❌ " + (err.response?.data?.error || "Failed to add station."));
+    }
+  };
+
+  const handleDeleteStation = async (id, name) => {
+    if (!window.confirm(`Are you sure you want to permanently delete "${name}"? This cannot be undone.`)) return;
+    setDeletingId(id);
+    setStationMsg("");
+    try {
+      await axios.delete(`${STATIONS_URL}/${id}`);
+      setStationMsg(`✅ "${name}" deleted successfully.`);
+      fetchStations();
+      fetchAnalytics();
+    } catch (err) {
+      setStationMsg("❌ " + (err.response?.data?.message || "Failed to delete station."));
     } finally {
-      setScanning(null);
+      setDeletingId(null);
     }
   };
 
   useEffect(() => {
     fetchAnalytics();
-    fetchPendingBookings();
+    fetchStations();
     const interval = setInterval(() => {
       fetchAnalytics();
-      fetchPendingBookings();
     }, 15000);
     return () => clearInterval(interval);
   }, [user]);
@@ -212,13 +232,115 @@ export default function AdminPanel({ user }) {
                     />
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", color: "hsl(var(--text-muted))" }}>
-                    <span>⚡ {station.bookingsCount} bookings filled</span>
+                    <span>⚡ {station.bookingsCount} total bookings</span>
                     <span>🔋 {station.chargers} slot units</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", marginTop: "0.25rem" }}>
+                    <span style={{ color: "hsl(var(--warning))" }}>⏱️ {station.pendingRequests || 0} Pending</span>
+                    <span style={{ color: "hsl(var(--secondary))" }}>🔄 {station.activeRequests || 0} Charging</span>
                   </div>
                 </div>
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Station Management Section */}
+      <div className="glass-card" style={{ borderTop: "4px solid #8B5CF6" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+          <h4 style={{ margin: 0 }}>🏗️ Station Management</h4>
+          <button
+            className="btn btn-primary"
+            style={{ padding: "0.4rem 1rem", fontSize: "0.85rem" }}
+            onClick={() => { setShowAddForm(!showAddForm); setStationMsg(""); }}
+          >
+            {showAddForm ? "✕ Cancel" : "+ Add Station"}
+          </button>
+        </div>
+
+        {stationMsg && (
+          <div style={{
+            padding: "0.75rem 1rem",
+            borderRadius: "var(--radius-sm)",
+            marginBottom: "1rem",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            backgroundColor: stationMsg.startsWith("✅") ? "rgba(34, 197, 94, 0.1)" : "rgba(239, 68, 68, 0.1)",
+            color: stationMsg.startsWith("✅") ? "hsl(var(--secondary))" : "hsl(var(--danger))",
+            border: stationMsg.startsWith("✅") ? "1px solid hsl(var(--secondary) / 0.3)" : "1px solid hsl(var(--danger) / 0.3)"
+          }}>
+            {stationMsg}
+          </div>
+        )}
+
+        {showAddForm && (
+          <form onSubmit={handleAddStation} style={{
+            display: "grid",
+            gridTemplateColumns: "1.5fr 0.8fr 0.8fr 0.5fr auto",
+            gap: "0.75rem",
+            alignItems: "end",
+            marginBottom: "1.5rem",
+            padding: "1.25rem",
+            backgroundColor: "rgba(255,255,255,0.02)",
+            border: "1px solid rgba(255,255,255,0.05)",
+            borderRadius: "var(--radius-md)"
+          }}>
+            <div>
+              <label style={{ display: "block", fontSize: "0.7rem", color: "hsl(var(--text-muted))", marginBottom: "0.3rem", textTransform: "uppercase", fontWeight: 700 }}>Station Name</label>
+              <input className="input-field" placeholder="e.g. Green Valley Hub" required value={newStation.name} onChange={e => setNewStation({...newStation, name: e.target.value})} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.7rem", color: "hsl(var(--text-muted))", marginBottom: "0.3rem", textTransform: "uppercase", fontWeight: 700 }}>Latitude</label>
+              <input className="input-field" type="number" step="any" placeholder="17.3850" required value={newStation.lat} onChange={e => setNewStation({...newStation, lat: e.target.value})} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.7rem", color: "hsl(var(--text-muted))", marginBottom: "0.3rem", textTransform: "uppercase", fontWeight: 700 }}>Longitude</label>
+              <input className="input-field" type="number" step="any" placeholder="78.4867" required value={newStation.lng} onChange={e => setNewStation({...newStation, lng: e.target.value})} />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.7rem", color: "hsl(var(--text-muted))", marginBottom: "0.3rem", textTransform: "uppercase", fontWeight: 700 }}>Bays</label>
+              <input className="input-field" type="number" min="1" max="50" required value={newStation.chargers} onChange={e => setNewStation({...newStation, chargers: e.target.value})} />
+            </div>
+            <button type="submit" className="btn btn-success" style={{ padding: "0.55rem 1.25rem", whiteSpace: "nowrap" }}>Create</button>
+          </form>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {stations.map(st => (
+            <div key={st._id} style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "0.85rem 1rem",
+              backgroundColor: "rgba(255,255,255,0.02)",
+              border: "1px solid rgba(255,255,255,0.05)",
+              borderRadius: "var(--radius-sm)"
+            }}>
+              <div>
+                <div style={{ fontWeight: 600, marginBottom: "0.15rem" }}>{st.name}</div>
+                <div style={{ fontSize: "0.75rem", color: "hsl(var(--text-muted))" }}>
+                  📍 {st.location.lat.toFixed(4)}, {st.location.lng.toFixed(4)} · 🔋 {st.chargers} bays
+                </div>
+              </div>
+              <button
+                className="btn"
+                style={{
+                  padding: "0.3rem 0.75rem",
+                  fontSize: "0.8rem",
+                  backgroundColor: "rgba(239, 68, 68, 0.1)",
+                  color: "hsl(var(--danger))",
+                  border: "1px solid hsl(var(--danger) / 0.3)",
+                  borderRadius: "var(--radius-sm)",
+                  cursor: "pointer"
+                }}
+                disabled={deletingId === st._id}
+                onClick={() => handleDeleteStation(st._id, st.name)}
+              >
+                {deletingId === st._id ? "Deleting..." : "🗑️ Delete"}
+              </button>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -284,121 +406,6 @@ export default function AdminPanel({ user }) {
           </table>
         </div>
       </div>
-
-      {/* Station Master QR Scanner Section */}
-      <div className="glass-card" style={{ borderLeft: "4px solid hsl(var(--primary))" }}>
-        <h4 style={{ marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span style={{ fontSize: "1.4rem" }}>📷</span> Station Master QR Scanner
-        </h4>
-        <p style={{ fontSize: "0.8rem", color: "hsl(var(--text-muted))", marginBottom: "1.5rem" }}>
-          Scan arriving vehicles' QR tickets to instantly verify their booking and dispatch them to the correct charging slot.
-        </p>
-
-        {/* Manual ID Input */}
-        <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem" }}>
-          <input
-            type="text"
-            className="input-field"
-            placeholder="Paste Booking ID from QR scan..."
-            value={manualId}
-            onChange={(e) => setManualId(e.target.value)}
-            style={{ flex: 1, fontFamily: "monospace", fontSize: "0.85rem" }}
-          />
-          <button
-            className="btn btn-primary"
-            style={{ whiteSpace: "nowrap" }}
-            disabled={!manualId.trim()}
-            onClick={() => { handleQRScan(manualId.trim()); setManualId(""); }}
-          >
-            📷 Scan QR
-          </button>
-        </div>
-
-        {/* Pending arrivals list */}
-        <h5 style={{ marginBottom: "0.75rem", color: "hsl(var(--text-muted))", textTransform: "uppercase", fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.05em" }}>
-          🚗 Vehicles Awaiting Check-In ({pendingBookings.length})
-        </h5>
-
-        {pendingBookings.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "1.5rem", color: "hsl(var(--text-muted))", border: "1px dashed rgba(255,255,255,0.05)", borderRadius: "var(--radius-sm)" }}>
-            No vehicles pending arrival at this time.
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            {pendingBookings.map((b) => (
-              <div key={b._id} style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                backgroundColor: "rgba(255,255,255,0.02)",
-                border: "1px solid rgba(255,255,255,0.05)",
-                borderRadius: "var(--radius-sm)",
-                padding: "0.75rem 1rem"
-              }}>
-                <div>
-                  <div style={{ fontWeight: 600, marginBottom: "0.2rem" }}>
-                    {b.userId?.name || b.userId?.email || "Vehicle"}
-                  </div>
-                  <div style={{ fontSize: "0.75rem", color: "hsl(var(--text-muted))" }}>
-                    {b.stationId?.name} · Slot #{b.slotNumber} · {b.chargerType.toUpperCase()}
-                  </div>
-                </div>
-                <button
-                  className="btn btn-success"
-                  style={{ padding: "0.35rem 0.85rem", fontSize: "0.8rem", whiteSpace: "nowrap" }}
-                  disabled={scanning === b._id}
-                  onClick={() => handleQRScan(b._id)}
-                >
-                  {scanning === b._id ? "Scanning..." : "📷 Simulate Scan"}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* QR Scan Success Modal */}
-      {scanResult && (
-        <div style={{
-          position: "fixed",
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: "rgba(0,0,0,0.8)",
-          backdropFilter: "blur(8px)",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          zIndex: 1000
-        }}>
-          <div className="glass-card" style={{
-            maxWidth: "420px",
-            width: "90%",
-            padding: "2.5rem",
-            textAlign: "center",
-            border: "2px solid hsl(var(--secondary) / 0.4)",
-            boxShadow: "0 0 40px hsl(var(--secondary) / 0.2)"
-          }}>
-            <div style={{ fontSize: "4rem", marginBottom: "1rem" }}>✅</div>
-            <h2 style={{ marginBottom: "0.5rem", color: "hsl(var(--secondary))", fontSize: "1.6rem" }}>QR Verified!</h2>
-            <p style={{ color: "hsl(var(--text-muted))", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
-              Vehicle successfully checked in at <strong style={{ color: "#fff" }}>{scanResult.stationName}</strong>
-            </p>
-            <div style={{
-              background: "linear-gradient(135deg, hsl(var(--primary) / 0.15), hsl(var(--secondary) / 0.15))",
-              border: "1px solid hsl(var(--secondary) / 0.3)",
-              borderRadius: "var(--radius-md)",
-              padding: "1.5rem",
-              marginBottom: "1.5rem"
-            }}>
-              <div style={{ fontSize: "0.8rem", color: "hsl(var(--text-muted))", textTransform: "uppercase", fontWeight: 700, marginBottom: "0.5rem" }}>Direct Vehicle To</div>
-              <div style={{ fontSize: "3.5rem", fontWeight: 900, color: "hsl(var(--secondary))", lineHeight: 1 }}>Slot #{scanResult.slotNumber}</div>
-              <div style={{ fontSize: "0.85rem", color: "hsl(var(--text-muted))", marginTop: "0.5rem" }}>Charging will begin automatically</div>
-            </div>
-            <button className="btn btn-primary" style={{ width: "100%" }} onClick={() => setScanResult(null)}>
-              ✓ Done — Next Vehicle
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

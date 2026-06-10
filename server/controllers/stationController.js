@@ -90,3 +90,33 @@ exports.getNearbyStations = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+// DELETE STATION
+exports.deleteStation = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const station = await Station.findById(id);
+    if (!station) {
+      return res.status(404).json({ message: "Station not found" });
+    }
+
+    // Check for active bookings at this station
+    const activeBookings = await Booking.countDocuments({
+      stationId: id,
+      status: { $in: ["pending", "charging"] }
+    });
+
+    if (activeBookings > 0) {
+      return res.status(400).json({
+        message: `Cannot delete station. ${activeBookings} active booking(s) exist. Wait for them to complete or cancel them first.`
+      });
+    }
+
+    await Station.findByIdAndDelete(id);
+
+    res.json({ message: "Station deleted successfully" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};

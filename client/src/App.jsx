@@ -5,6 +5,7 @@ import StationFinder from "./components/StationFinder";
 import BookingForm from "./components/BookingForm";
 import ChargingSession from "./components/ChargingSession";
 import AdminPanel from "./components/AdminPanel";
+import StationMasterPanel from "./components/StationMasterPanel";
 import "./App.css";
 
 export default function App() {
@@ -78,6 +79,15 @@ export default function App() {
     if (savedLocation) {
       setUserLocation(JSON.parse(savedLocation));
     }
+    
+    // Route to correct default dashboard based on role
+    if (userData.role === "station_master") {
+      setActiveTab("station");
+    } else if (userData.role === "admin") {
+      setActiveTab("admin");
+    } else {
+      setActiveTab("dashboard");
+    }
   };
 
   const handleLogout = () => {
@@ -127,18 +137,22 @@ export default function App() {
         </div>
 
         <nav className="nav-links">
-          <button
-            onClick={() => setActiveTab("dashboard")}
-            className={`nav-btn ${activeTab === "dashboard" ? "active" : ""}`}
-          >
-            🧭 Station Finder
-          </button>
-          <button
-            onClick={() => setActiveTab("sessions")}
-            className={`nav-btn ${activeTab === "sessions" ? "active" : ""}`}
-          >
-            🔋 Sessions History
-          </button>
+          {user.role !== "station_master" && user.role !== "admin" && (
+            <>
+              <button
+                onClick={() => setActiveTab("dashboard")}
+                className={`nav-btn ${activeTab === "dashboard" ? "active" : ""}`}
+              >
+                🧭 Station Finder
+              </button>
+              <button
+                onClick={() => setActiveTab("sessions")}
+                className={`nav-btn ${activeTab === "sessions" ? "active" : ""}`}
+              >
+                🔋 Sessions History
+              </button>
+            </>
+          )}
 
           {user.role === "admin" && (
             <button
@@ -147,6 +161,16 @@ export default function App() {
               style={{ borderColor: "hsl(var(--warning) / 0.3)", color: activeTab === "admin" ? "hsl(var(--warning))" : "" }}
             >
               📊 Admin Intelligence
+            </button>
+          )}
+
+          {user.role === "station_master" && (
+            <button
+              onClick={() => setActiveTab("station")}
+              className={`nav-btn ${activeTab === "station" ? "active" : ""}`}
+              style={{ borderColor: "hsl(var(--primary) / 0.3)", color: activeTab === "station" ? "hsl(var(--primary))" : "" }}
+            >
+              📷 Station Dashboard
             </button>
           )}
 
@@ -208,6 +232,16 @@ export default function App() {
               Real-time monitoring of slot aggregations, revenues, and station loads.
             </p>
             <AdminPanel user={user} />
+          </div>
+        )}
+
+        {activeTab === "station" && user.role === "station_master" && (
+          <div>
+            <h2 style={{ marginBottom: "0.25rem", fontSize: "1.75rem" }}>🏢 Station Operations</h2>
+            <p style={{ color: "hsl(var(--text-muted))", fontSize: "0.95rem", marginBottom: "1.5rem" }}>
+              Manage inbound EV traffic and coordinate QR check-ins for your specific location.
+            </p>
+            <StationMasterPanel user={user} />
           </div>
         )}
       </main>

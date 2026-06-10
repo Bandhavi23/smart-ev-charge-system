@@ -1,126 +1,255 @@
-# ⚡ EVCharge - Smart Electric Vehicle Charging System
+# ⚡ EVCharge — Smart Electric Vehicle Charging Station Management System
 
-EVCharge is a premium, real-time Electric Vehicle Charging Station Management System. It allows users to locate nearby charging stations, dynamically calculate charging time/costs in INR (₹), book charging slots, and receive real-time notifications upon completion. Administrators have access to a Station Master QR check-in system and an advanced analytics dashboard to monitor revenue and usage.
+EVCharge is a **premium, full-stack** Electric Vehicle Charging Station Management platform built with the **MERN stack** (MongoDB, Express, React, Node.js). It supports three distinct user roles — **Users**, **Station Masters**, and a **Super Admin** — each with a dedicated dashboard, real-time analytics, and live slot management powered by Socket.IO.
 
-## 🚀 Features
+---
 
-### For Users
-* **Geolocation-based Station Finder:** Automatically detects user location (using the browser Geolocation API) and lists nearby charging stations using the Haversine formula for distance calculation.
-* **Smart Booking System:** Users input their current and target battery percentages. The system dynamically calculates estimated time and costs (Base Rates + Emergency Fast Charging fees).
-* **Real-Time Live Tracking:** View live slot availability. Once checked in, a pulsing progress bar and countdown timer tracks the charging session.
-* **Digital QR Ticketing:** Upon booking, a unique QR code is generated for the user to present at the station.
-* **Native Browser Notifications:** Users receive a push notification instantly when their vehicle hits the target battery percentage.
+## 🚀 Key Features
 
-### For Administrators (Station Masters)
-* **Live Analytics Dashboard:** Visualize total revenue, daily usage volume, and peak charging hours using custom-built SVG charts.
-* **Station Master QR Scanner:** A dedicated panel to scan (or simulate scanning) arriving vehicles' QR codes. Automatically verifies the booking and dispatches the vehicle to the correct slot bay, eliminating wait times.
+### 👤 For Users (Drivers)
+- **Geolocation-Based Station Finder** — Automatically detects user location via the browser Geolocation API and ranks nearby stations using the **Haversine formula**.
+- **Smart Booking Engine** — Users input current and target battery percentages. The system dynamically calculates estimated charging duration and cost (₹ INR) including emergency fast-charging surcharges.
+- **Real-Time Live Tracking** — Once checked in, a pulsing progress bar and countdown timer tracks the charging session in real time.
+- **Digital QR Ticketing** — Upon booking, a unique QR code is generated that the user presents at the physical station.
+- **Native Browser Notifications** — Push notification fires instantly when the vehicle reaches the target battery percentage.
+- **No-Show Auto-Cancellation** — If a user doesn't arrive within a 1-minute grace period after their booked start time, the reservation is automatically cancelled and the slot is freed.
 
-## 🛠️ Technology Stack & Modules
+### 🏢 For Station Masters
+- **Isolated Station Dashboard** — Station Masters are locked into their own station's view. They cannot see the global map or other stations' data.
+- **QR Ticket Check-In Scanner** — A dedicated panel to scan (or simulate scanning) arriving vehicles' QR codes. The system automatically verifies the booking and assigns the correct slot bay.
+- **Local Analytics Suite:**
+  - 💰 **Local Revenue** — Total revenue generated at their specific station.
+  - 🚗 **Total Vehicles** — Lifetime count of vehicles processed.
+  - ⚡ **Currently Charging** — Live count of active charging slots.
+  - 📈 **24H Local Demand Chart** — SVG bar chart showing peak hours for their station.
+  - 📋 **Local Transaction Log** — Last 10 vehicles that visited, with bay allocations and payment details.
 
-### Frontend (Client)
-* **Framework:** React (bootstrapped with Vite) for a lightning-fast Single Page Application (SPA).
-* **Styling:** Custom Vanilla CSS utilizing CSS Variables, Glassmorphism techniques, backdrop-filters, and media queries for a responsive, ultra-premium UI.
-* **HTTP Client:** `axios` for seamless REST API communication.
-* **Real-Time Engine:** `socket.io-client` for listening to live slot availability updates and system alerts.
+### 👑 For Super Admin
+- **Cross-Station Analytics Dashboard:**
+  - 📈 Total Reserves, 💰 Total Revenue (₹), ⏰ Peak Slot Hour, 🏢 Stations Online.
+  - **Station Performance Charts** — Revenue breakdown per station with pending/charging request counts.
+  - **24H Demand Over All Stations** — Global peak hours SVG chart.
+  - 📋 **Real-Time Reservation Log** — Last 10 bookings across the entire network.
+- **🏗️ Station Management (CRUD):**
+  - **Add New Stations** — Inline form to create stations with name, GPS coordinates, and number of charging bays. Instantly available in the Station Master registration dropdown.
+  - **Delete Stations** — Remove decommissioned stations. Deletion is blocked if active bookings exist (safety guard).
 
-### Backend (Server)
-* **Runtime / Framework:** Node.js with Express.js for scalable RESTful API routing.
-* **Database:** MongoDB Cloud (Atlas) coupled with Mongoose ODM for flexible and secure data modeling.
-* **Authentication:** JSON Web Tokens (JWT) and `bcryptjs` for secure password hashing and role-based access control (User vs. Admin).
-* **Real-Time Engine:** `socket.io` for broadcasting slot updates to all connected clients instantly without page reloads.
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technology | Purpose |
+|-------|-----------|---------|
+| **Frontend** | React + Vite | Lightning-fast SPA with hot module replacement |
+| **Styling** | Vanilla CSS | Glassmorphism, CSS variables, backdrop-filters, media queries |
+| **HTTP Client** | Axios | REST API communication |
+| **Real-Time** | Socket.IO (Client) | Live slot updates and system notifications |
+| **Backend** | Node.js + Express.js | RESTful API routing and business logic |
+| **Database** | MongoDB Atlas + Mongoose | Cloud-hosted NoSQL with ODM schemas |
+| **Auth** | JWT + bcryptjs | Stateless token auth with hashed passwords |
+| **Real-Time** | Socket.IO (Server) | Broadcasting slot events to all connected clients |
+
+---
 
 ## 📂 Project Structure
 
-```text
+```
 ev-charging-system/
-├── client/                     # React Frontend
-│   ├── public/                 # Static assets (AI generated Backgrounds, QR placeholders)
+├── client/                          # React Frontend (Vite)
+│   ├── public/                      # Static assets (hero banners, backgrounds)
 │   ├── src/
-│   │   ├── components/         # Reusable React components
-│   │   │   ├── AdminPanel.jsx      # Analytics & QR Scanner
-│   │   │   ├── BookingForm.jsx     # Battery sliders & dynamic pricing logic
-│   │   │   ├── ChargingSession.jsx # Live countdown timers & Notifications
-│   │   │   ├── LoginRegister.jsx   # Split-screen Auth with Geolocation
-│   │   │   └── StationFinder.jsx   # Proximity-based station listing
-│   │   ├── App.jsx             # Main Router & Socket.IO Listener
-│   │   ├── App.css             # Component-specific styles
-│   │   ├── index.css           # Global variables, Glassmorphism, Animations
-│   │   └── main.jsx            # React Entry Point
+│   │   ├── components/
+│   │   │   ├── AdminPanel.jsx       # Super Admin: analytics + station CRUD
+│   │   │   ├── BookingForm.jsx      # Battery sliders & dynamic pricing calculator
+│   │   │   ├── ChargingSession.jsx  # Live countdown timers & browser notifications
+│   │   │   ├── LoginRegister.jsx    # Split-screen auth with role selection & geolocation
+│   │   │   ├── StationFinder.jsx    # Proximity-based station listing (Haversine)
+│   │   │   └── StationMasterPanel.jsx # Station Master: local QR scanner & analytics
+│   │   ├── App.jsx                  # Main router, role-based navigation, Socket.IO listener
+│   │   ├── App.css                  # Component-specific styles
+│   │   ├── index.css                # Global CSS variables, glassmorphism, animations
+│   │   └── main.jsx                 # React entry point
 │   ├── package.json
 │   └── vite.config.js
 │
-├── server/                     # Node.js + Express Backend
+├── server/                          # Node.js + Express Backend
 │   ├── config/
-│   │   └── db.js               # MongoDB Atlas connection setup
-│   ├── controllers/            # Business Logic
-│   │   ├── authController.js   # JWT generation, User Login/Reg
-│   │   ├── bookingController.js# Slot allocation, Pricing, QR Check-in, Analytics
-│   │   └── stationController.js# Haversine sorting, Slot status mapping
+│   │   └── db.js                    # MongoDB Atlas connection setup
+│   ├── controllers/
+│   │   ├── authController.js        # JWT generation, role-based registration & login
+│   │   ├── bookingController.js     # Slot allocation, pricing, QR check-in, no-show cancellation, analytics
+│   │   └── stationController.js     # Haversine sorting, station CRUD, slot availability
 │   ├── middleware/
-│   │   └── authMiddleware.js   # JWT validation interceptor
-│   ├── models/                 # Mongoose Schemas
-│   │   ├── Booking.js          
-│   │   ├── Station.js
-│   │   └── User.js
-│   ├── routes/                 # Express API Routes
-│   │   ├── authRoutes.js
-│   │   ├── bookingRoutes.js
-│   │   └── stationRoutes.js
+│   │   └── authMiddleware.js        # JWT validation interceptor
+│   ├── models/
+│   │   ├── Booking.js               # Booking schema (status, times, price, slot)
+│   │   ├── Station.js               # Station schema (location, chargers, rates)
+│   │   └── User.js                  # User schema (role: user | station_master | admin)
+│   ├── routes/
+│   │   ├── authRoutes.js            # POST /register, POST /login
+│   │   ├── bookingRoutes.js         # CRUD bookings, QR scan, analytics
+│   │   └── stationRoutes.js         # GET, POST, DELETE stations
 │   ├── utils/
-│   │   ├── pricingServer.js    # INR calculation engine
-│   │   └── seedStations.js     # Database seeder for demo stations
-│   ├── server.js               # Express Server & Socket.IO initialization
+│   │   ├── batteryCalculator.js     # Charging time estimation engine
+│   │   ├── notificationService.js   # In-app + socket notification dispatcher
+│   │   ├── pricingServer.js         # INR dynamic pricing engine
+│   │   ├── seedStations.js          # Database seeder (demo stations + admin account)
+│   │   ├── slotAllocator.js         # Smart slot allocation with emergency preemption
+│   │   └── socket.js                # Socket.IO singleton utility
+│   ├── server.js                    # Express + Socket.IO initialization
 │   └── package.json
+├── .gitignore
 └── README.md
 ```
 
-## 🔄 Core Workflows
+---
 
-### 1. Authentication & Proximity Workflow
-1. User arrives at the app and grants Geolocation access.
-2. User authenticates (Login/Register). The server issues a JWT.
-3. The frontend passes coordinates to `GET /api/stations`. The server uses Haversine math to sort stations by closest distance and returns live slot counts.
+## 🔄 System Architecture & Workflows
 
-### 2. Booking & Pricing Workflow
+### Role-Based Access Control
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                     EVCharge System                      │
+├──────────┬──────────────────┬────────────────────────────┤
+│   User   │  Station Master  │       Super Admin          │
+├──────────┼──────────────────┼────────────────────────────┤
+│ Find     │ QR Check-In      │ Global Analytics           │
+│ Stations │ Local Analytics   │ Station CRUD (Add/Delete)  │
+│ Book     │ Pending Queue     │ Cross-Station Performance  │
+│ Slots    │ Local Demand      │ Revenue & Peak Hours       │
+│ Track    │ Transaction Log   │ Reservation Log            │
+│ Charging │                   │                            │
+└──────────┴──────────────────┴────────────────────────────┘
+```
+
+### 1. Authentication & Role Assignment
+1. User opens the app and grants **Geolocation** access.
+2. On the **Register** screen, user selects their role:
+   - **User** — Standard EV driver who books charging slots.
+   - **Station Master** — Selects a physical station from the dropdown to manage.
+3. The server issues a **JWT** token containing `role` and `managedStationId`.
+4. The frontend reads the role and conditionally renders the correct dashboard.
+
+### 2. Booking & Dynamic Pricing
 1. User selects a station, charger type (Standard/Fast), and required battery percentage.
-2. The frontend calculates estimated duration and sends a `POST /api/bookings` request.
-3. The backend calculates the final price in INR (applying emergency base fees if applicable) and allocates a specific slot number (e.g., Slot #3).
-4. The backend fires a `socket.emit("slotUpdated")` event. All connected clients immediately see that slot marked as "occupied".
+2. The frontend calculates estimated duration using `batteryCalculator.js`.
+3. `POST /api/bookings` triggers `pricingServer.js` to compute the final price in **₹ INR** (with emergency surcharge if applicable).
+4. `slotAllocator.js` assigns a specific slot number and time window.
+5. A **Socket.IO** `slotUpdated` event broadcasts to all clients instantly.
 
-### 3. QR Check-In & Charging Workflow
-1. User arrives at the station. Admin logs into the system (`admin@ev.com`) and opens the Station Master Scanner.
-2. Admin scans the User's Booking ID. The system validates it via `PUT /api/bookings/:id/qr-scan`.
-3. The server triggers the charging phase. For demo purposes, **time is scaled (1 real second = 1 charging minute)**.
-4. The React frontend ticks down the remaining seconds. When the timer hits zero, the browser native Notification API fires a completion alert to the user.
-5. The slot is freed, and a Socket event broadcasts the new availability.
+### 3. No-Show Auto-Cancellation
+1. When a booking is created, a server-side timer is scheduled for `startTime + 1 minute`.
+2. If the booking status is still `pending` when the timer fires, it is automatically set to `cancelled`.
+3. The slot is freed and the user receives a notification.
+
+### 4. QR Check-In & Charging (Station Master)
+1. User arrives at the station. The **Station Master** opens the QR Scanner panel.
+2. Station Master scans the Booking ID (or pastes it manually).
+3. `PUT /api/bookings/:id/qr-scan` validates the booking and starts the charging session.
+4. **Demo scaling**: 1 minute of real charging = 1 second of real time.
+5. A countdown runs on the frontend. When it hits zero, a **browser push notification** fires.
+6. The slot is automatically freed and a Socket event broadcasts the new availability.
+
+### 5. Station Management (Super Admin)
+1. Admin clicks **"+ Add Station"** → fills in name, GPS coordinates, and bay count → clicks **Create**.
+2. The new station immediately appears in:
+   - The **Station Finder** map for users.
+   - The **Registration dropdown** for new Station Masters.
+   - The **Admin Analytics** performance charts.
+3. Admin clicks **"🗑️ Delete"** on a station → confirmation dialog appears → station is removed (blocked if active bookings exist).
+
+---
 
 ## ⚙️ How to Run Locally
 
-**1. Prerequisites**
-* Node.js installed (v16+)
-* MongoDB Atlas Cluster URI (or local MongoDB)
+### Prerequisites
+- **Node.js** v16+ installed
+- **MongoDB Atlas** cluster URI (or local MongoDB instance)
 
-**2. Setup Backend**
+### 1. Clone the Repository
+```bash
+git clone https://github.com/Bandhavi23/smart-ev-charge-system.git
+cd smart-ev-charge-system
+```
+
+### 2. Setup Backend
 ```bash
 cd server
 npm install
+
 # Seed the database with default stations and the Admin account
 node utils/seedStations.js
+
 # Start the backend server (runs on port 5000)
 npm run dev
 ```
 
-**3. Setup Frontend**
+### 3. Setup Frontend
 ```bash
 cd client
 npm install
+
 # Start the Vite development server (runs on port 5173)
 npm run dev
 ```
 
-**4. Demo Access**
-* **App URL:** `http://localhost:5173`
-* **Admin Login:** `admin@ev.com` / `admin123`
+### 4. Open the App
+Navigate to **`http://localhost:5173`** in your browser.
 
 ---
+
+## 🔑 Demo Credentials
+
+| Role | Email | Password |
+|------|-------|----------|
+| **Super Admin** | `admin@ev.com` | `admin123` |
+| **User** | Register a new account with role "User" | — |
+| **Station Master** | Register a new account with role "Station Master" and select a station | — |
+
+---
+
+## 📸 Workflow Summary
+
+| Step | Action | Result |
+|------|--------|--------|
+| 1 | User registers & allows geolocation | Account created, location saved |
+| 2 | User finds nearby station | Stations sorted by distance (Haversine) |
+| 3 | User books a slot | QR code generated, slot reserved, price calculated |
+| 4 | User arrives at station | Station Master scans QR → charging begins |
+| 5 | Charging completes | Browser notification fired, slot freed |
+| 6 | User doesn't show up | Auto-cancelled after 1 min grace period |
+| 7 | Admin adds station | Instantly visible to users and station masters |
+| 8 | Admin deletes station | Removed if no active bookings |
+
+---
+
+## 🧪 API Endpoints
+
+### Auth
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/register` | Register (user/station_master/admin) |
+| POST | `/api/auth/login` | Login and receive JWT |
+
+### Stations
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/stations` | List all stations |
+| GET | `/api/stations/nearby?lat=&lng=` | Get stations sorted by distance |
+| POST | `/api/stations/add` | Add a new station (Admin) |
+| DELETE | `/api/stations/:id` | Delete a station (Admin) |
+
+### Bookings
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/bookings?stationId=&userId=` | Get bookings (filterable) |
+| POST | `/api/bookings` | Create a booking |
+| PUT | `/api/bookings/:id/checkin` | User check-in |
+| PUT | `/api/bookings/:id/qr-scan` | Station Master QR check-in |
+| PUT | `/api/bookings/:id/cancel` | Cancel a booking |
+| GET | `/api/bookings/analytics?stationId=` | Analytics (global or per-station) |
+
+---
+
 *Built with ❤️ for the future of Electric Mobility.*

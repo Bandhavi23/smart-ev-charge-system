@@ -10,8 +10,19 @@ export default function LoginRegister({ onAuthSuccess }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [role, setRole] = useState("user");
+  const [stations, setStations] = useState([]);
+  const [managedStationId, setManagedStationId] = useState("");
   const [locationStatus, setLocationStatus] = useState("idle"); // idle, requesting, success, denied
   const [coordinates, setCoordinates] = useState(null);
+
+  // Fetch stations for the dropdown when registering
+  React.useEffect(() => {
+    if (!isLogin) {
+      axios.get("http://localhost:5000/api/stations").then(res => setStations(res.data)).catch(err => console.error(err));
+    }
+  }, [isLogin]);
 
   const requestLocation = () => {
     if (!navigator.geolocation) {
@@ -45,6 +56,7 @@ export default function LoginRegister({ onAuthSuccess }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setSuccess("");
     setLoading(true);
 
     if (locationStatus !== "success") {
@@ -57,17 +69,18 @@ export default function LoginRegister({ onAuthSuccess }) {
       if (isLogin) {
         // LOGIN
         const res = await axios.post(`${API_URL}/login`, { email, password });
-        const { token } = res.data;
+        const { token, role: dbRole, managedStationId: dbStationId } = res.data;
         
-        // Decode token to see if user is admin
-        let role = "user";
+        // Check for admin override or use dbRole
+        let userRole = dbRole || "user";
         if (email.includes("admin")) {
-          role = "admin";
+          userRole = "admin";
         }
 
         const userData = {
           email,
-          role,
+          role: userRole,
+          managedStationId: dbStationId,
           token
         };
 
@@ -75,9 +88,20 @@ export default function LoginRegister({ onAuthSuccess }) {
         onAuthSuccess(userData);
       } else {
         // REGISTER
-        const res = await axios.post(`${API_URL}/register`, { name, email, password });
+        const res = await axios.post(`${API_URL}/register`, { 
+          name, 
+          email, 
+          password,
+          role,
+          managedStationId: role === "station_master" ? managedStationId : null
+        });
+        // Clear form fields and switch to login view
+        setName("");
+        setPassword("");
+        setRole("user");
+        setManagedStationId("");
         setIsLogin(true);
-        setError("Account created successfully! Please log in.");
+        setSuccess("✅ Account created successfully! Please log in with your credentials.");
       }
     } catch (err) {
       setError(err.response?.data?.message || err.response?.data?.error || "Authentication failed. Try again.");
@@ -127,6 +151,24 @@ export default function LoginRegister({ onAuthSuccess }) {
           <p style={{ textAlign: "center", color: "hsl(var(--text-muted))", marginBottom: "2rem", fontSize: "0.95rem" }}>
             {isLogin ? "Manage and allocate your EV slots seamlessly" : "Register to discover charging stations around you"}
           </p>
+
+          {success && (
+            <div style={{
+              backgroundColor: "rgba(34, 197, 94, 0.1)",
+              border: "1px solid hsl(var(--secondary) / 0.4)",
+              color: "hsl(var(--secondary))",
+              padding: "0.75rem 1rem",
+              borderRadius: "var(--radius-sm)",
+              fontSize: "0.9rem",
+              marginBottom: "1.5rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              fontWeight: 600
+            }}>
+              {success}
+            </div>
+          )}
 
           {error && (
             <div style={{
@@ -180,17 +222,48 @@ export default function LoginRegister({ onAuthSuccess }) {
 
           <form onSubmit={handleSubmit}>
             {!isLogin && (
-              <div className="form-group">
-                <label>Full Name</label>
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="Enter your name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
+              <>
+                <div className="form-group">
+                  <label>Full Name</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Enter your name"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+                
+                <div className="form-group">
+                  <label>Account Role</label>
+                  <select 
+                    className="input-field" 
+                    value={role} 
+                    onChange={(e) => setRole(e.target.value)}
+                  >
+                    <option value="user">User</option>
+                    <option value="station_master">Station Master</option>
+                  </select>
+                </div>
+
+                {role === "station_master" && (
+                  <div className="form-group">
+                    <label>Assign Station</label>
+                    <select 
+                      className="input-field" 
+                      value={managedStationId} 
+                      onChange={(e) => setManagedStationId(e.target.value)}
+                      required={role === "station_master"}
+                    >
+                      <option value="">-- Select Station --</option>
+                      {stations.map(st => (
+                        <option key={st._id} value={st._id}>{st.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="form-group">
@@ -227,6 +300,7 @@ export default function LoginRegister({ onAuthSuccess }) {
               onClick={() => {
                 setIsLogin(!isLogin);
                 setError("");
+                setSuccess("");
               }}
               style={{
                 background: "none",

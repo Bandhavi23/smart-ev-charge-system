@@ -9,7 +9,13 @@ const userSchema = new mongoose.Schema({
   password: String,
   role: {
     type: String,
+    enum: ["user", "station_master", "admin"],
     default: "user"
+  },
+  managedStationId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Station",
+    default: null
   }
 });
 

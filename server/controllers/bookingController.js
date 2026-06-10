@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const Station = require("../models/Station");
 const batteryCalculator = require("../utils/batteryCalculator");
@@ -95,6 +96,40 @@ exports.createBooking = async (req, res) => {
       }
     });
 
+    // 8. Schedule No-Show Cancellation Check
+    const gracePeriodMs = 60 * 1000; // 1 minute grace period
+    const timeUntilCheck = (startTime.getTime() - Date.now()) + gracePeriodMs;
+    
+    if (timeUntilCheck > 0) {
+      setTimeout(async () => {
+        try {
+          const currentBooking = await Booking.findById(booking._id);
+          if (currentBooking && currentBooking.status === "pending") {
+            currentBooking.status = "cancelled";
+            await currentBooking.save();
+
+            // Broadcast slot is free
+            io.emit("slotUpdated", {
+              stationId: currentBooking.stationId,
+              slotNumber: currentBooking.slotNumber,
+              status: "free"
+            });
+
+            // Notify user of cancellation due to no-show
+            notificationService.sendNotification({
+              type: "alert",
+              userId: currentBooking.userId,
+              bookingId: currentBooking._id,
+              message: `Your booking at ${station.name} for slot #${slotNumber} was automatically cancelled due to a no-show.`,
+              data: {}
+            });
+          }
+        } catch (err) {
+          console.error("Error in no-show automatic cancellation:", err);
+        }
+      }, timeUntilCheck);
+    }
+
     res.json({
       message: "Booking created and slot allocated successfully",
       booking,
@@ -113,6 +148,9 @@ exports.getBookings = async (req, res) => {
     const filter = {};
     if (req.query.userId) {
       filter.userId = req.query.userId;
+    }
+    if (req.query.stationId) {
+      filter.stationId = req.query.stationId;
     }
 
     const bookings = await Booking.find(filter)
@@ -281,19 +319,29 @@ exports.cancelBooking = async (req, res) => {
 // ADMIN ANALYTICS DASHBOARD
 exports.getAdminAnalytics = async (req, res) => {
   try {
+    const { stationId } = req.query;
+
+    const baseMatch = { status: { $ne: "cancelled" } };
+    const queryFilter = {};
+
+    if (stationId) {
+      baseMatch.stationId = new mongoose.Types.ObjectId(stationId);
+      queryFilter.stationId = stationId;
+    }
+
     // 1. Total Bookings
-    const totalBookings = await Booking.countDocuments();
+    const totalBookings = await Booking.countDocuments(queryFilter);
 
     // 2. Revenue (Excluding Cancelled Bookings)
     const revenueResult = await Booking.aggregate([
-      { $match: { status: { $ne: "cancelled" } } },
+      { $match: baseMatch },
       { $group: { _id: null, total: { $sum: "$price" } } }
     ]);
     const totalRevenue = revenueResult.length > 0 ? parseFloat(revenueResult[0].total.toFixed(2)) : 0;
 
     // 3. Peak Booking Hours
     const peakHours = await Booking.aggregate([
-      { $match: { status: { $ne: "cancelled" } } },
+      { $match: baseMatch },
       {
         $project: {
           hour: { $hour: { date: "$startTime", timezone: "+05:30" } }
@@ -305,12 +353,18 @@ exports.getAdminAnalytics = async (req, res) => {
 
     // 4. Station Performance
     const stationStats = await Booking.aggregate([
-      { $match: { status: { $ne: "cancelled" } } },
+      { $match: baseMatch },
       {
         $group: {
           _id: "$stationId",
           bookingsCount: { $sum: 1 },
-          revenue: { $sum: "$price" }
+          revenue: { $sum: "$price" },
+          activeRequests: {
+            $sum: { $cond: [{ $eq: ["$status", "charging"] }, 1, 0] }
+          },
+          pendingRequests: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] }
+          }
         }
       },
       {
@@ -327,6 +381,8 @@ exports.getAdminAnalytics = async (req, res) => {
           _id: 1,
           bookingsCount: 1,
           revenue: { $round: ["$revenue", 2] },
+          activeRequests: 1,
+          pendingRequests: 1,
           name: "$stationDetails.name",
           chargers: "$stationDetails.chargers"
         }
@@ -334,7 +390,7 @@ exports.getAdminAnalytics = async (req, res) => {
     ]);
 
     // 5. Recent Bookings
-    const recentBookings = await Booking.find()
+    const recentBookings = await Booking.find(queryFilter)
       .populate("userId", "name email")
       .populate("stationId", "name")
       .sort({ createdAt: -1 })
